@@ -26,7 +26,7 @@ function tickValues(low, high, log) {
   return Array.from({ length: last - first + 1 }, (_, index) => step * (first + index));
 }
 
-export function createChart(canvas, tooltip, announcement) {
+export function createChart(canvas, tooltip, announcement, moveWindow) {
   const ctx = canvas.getContext("2d");
   let view = null;
   let active = null;
@@ -37,15 +37,22 @@ export function createChart(canvas, tooltip, announcement) {
     const height = canvas.clientHeight;
     if (!width || !height) return;
     const ratio = window.devicePixelRatio || 1;
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(height * ratio);
+    const pixelWidth = Math.round(width * ratio);
+    const pixelHeight = Math.round(height * ratio);
+    if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+    if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    if (!view?.points.length) return;
+    ctx.clearRect(0, 0, width, height);
+    if (!view?.points.length) {
+      tooltip.hidden = true;
+      coordinates = null;
+      return;
+    }
+    ctx.lineWidth = 1;
 
     const { points, log, showAverage, events, selected } = view;
     const left = 5, top = 14, right = width - 58, bottom = height - 31;
-    const start = points[0].time;
-    const end = points.at(-1).time;
+    const [start, end] = view.window;
     const values = points.flatMap(({ price, average }) => showAverage && average ? [price, average] : [price]);
     const convert = log ? Math.log : (value) => value;
     const unconvert = log ? Math.exp : (value) => value;
@@ -104,8 +111,8 @@ export function createChart(canvas, tooltip, announcement) {
     fill.addColorStop(0, "#ff9d473a");
     fill.addColorStop(1, "#ff9d4705");
     trace("price");
-    ctx.lineTo(right, bottom);
-    ctx.lineTo(left, bottom);
+    ctx.lineTo(x(points.at(-1).time), bottom);
+    ctx.lineTo(x(points[0].time), bottom);
     ctx.closePath();
     ctx.fillStyle = fill;
     ctx.fill();
@@ -146,6 +153,7 @@ export function createChart(canvas, tooltip, announcement) {
 
     if (selected?.kind === "crash") {
       for (const point of [selected.peak, selected.bottom]) {
+        if (point.time < start || point.time > end) continue;
         ctx.fillStyle = "#fb9090";
         ctx.beginPath();
         ctx.arc(x(point.time), y(point.price), 4, 0, Math.PI * 2);
@@ -188,25 +196,119 @@ export function createChart(canvas, tooltip, announcement) {
     }
   }
 
-  function pointer(event) {
-    if (!coordinates || !view?.points.length) return;
+  const pointers = new Map();
+
+  function plotFraction(clientX) {
     const { left, right } = coordinates;
-    const target = Math.max(0, Math.min(1, (event.offsetX - left) / (right - left)));
-    const next = Math.round(target * (view.points.length - 1));
+    return (clientX - canvas.getBoundingClientRect().left - left) / (right - left);
+  }
+
+  function showPoint(clientX) {
+    if (!coordinates || !view?.points.length) return;
+    const target = Math.max(0, Math.min(1, plotFraction(clientX)));
+    const [start, end] = view.window;
+    const time = start + (end - start) * target;
+    const points = view.points;
+    let low = 0;
+    let high = points.length - 1;
+    while (low < high) {
+      const middle = Math.floor((low + high) / 2);
+      if (points[middle].time < time) low = middle + 1;
+      else high = middle;
+    }
+    const before = points[low - 1];
+    const next = before && time - before.time < points[low].time - time ? low - 1 : low;
     if (next === active) return;
     active = next;
     draw();
   }
 
-  canvas.addEventListener("pointermove", pointer);
-  canvas.addEventListener("pointerdown", pointer);
-  canvas.addEventListener("pointerleave", () => { active = null; draw(); });
-  canvas.addEventListener("blur", () => { active = null; draw(); });
+  function clearPoint() {
+    active = null;
+    draw();
+  }
+
+  canvas.addEventListener("pointerdown", (event) => {
+    if (!coordinates || event.button !== 0 || pointers.size >= 2) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, dragging: false });
+    canvas.setPointerCapture(event.pointerId);
+    if (pointers.size === 1) showPoint(event.clientX);
+  });
+
+  canvas.addEventListener("pointermove", (event) => {
+    const contact = pointers.get(event.pointerId);
+    if (!contact) {
+      if (event.pointerType !== "touch") showPoint(event.clientX);
+      return;
+    }
+    const x = event.clientX;
+    const y = event.clientY;
+    if (pointers.size === 2) {
+      const other = [...pointers.values()].find((pointer) => pointer !== contact);
+      const oldDistance = Math.hypot(contact.x - other.x, contact.y - other.y);
+      const distance = Math.hypot(x - other.x, y - other.y);
+      if (oldDistance > 8 && distance > 8) {
+        moveWindow({
+          factor: oldDistance / distance,
+          anchor: plotFraction((contact.x + other.x) / 2),
+          destination: plotFraction((x + other.x) / 2),
+        });
+      }
+      Object.assign(contact, { x, y, dragging: true });
+      other.dragging = true;
+    } else {
+      const dx = x - contact.x;
+      if (!contact.dragging && Math.abs(dx) < 4) return;
+      if (!contact.dragging && Math.abs(y - contact.y) > Math.abs(dx)) return;
+      moveWindow({ destination: .5 + dx / (coordinates.right - coordinates.left) });
+      Object.assign(contact, { x, y, dragging: true });
+    }
+    canvas.classList.add("dragging");
+  });
+
+  function endPointer(event) {
+    const contact = pointers.get(event.pointerId);
+    if (!contact) return;
+    pointers.delete(event.pointerId);
+    if (pointers.size) return;
+    canvas.classList.remove("dragging");
+    if (contact.dragging || event.type === "pointercancel") clearPoint();
+  }
+
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("lostpointercapture", endPointer);
+  canvas.addEventListener("pointerleave", () => { if (!pointers.size) clearPoint(); });
+  canvas.addEventListener("blur", clearPoint);
+  canvas.addEventListener("wheel", (event) => {
+    if (!coordinates || !view?.points.length) return;
+    const fraction = plotFraction(event.clientX);
+    if (fraction < 0 || fraction > 1 || event.clientY - canvas.getBoundingClientRect().top > coordinates.bottom) return;
+    const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? canvas.clientHeight : 1;
+    event.preventDefault();
+    if (event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+      const delta = event.deltaX || event.deltaY;
+      moveWindow({ destination: .5 - delta * scale / (coordinates.right - coordinates.left) });
+      return;
+    }
+    const exponent = Math.max(-.35, Math.min(.35, event.deltaY * scale / 380));
+    moveWindow({ factor: Math.exp(exponent), anchor: fraction });
+  }, { passive: false });
   canvas.addEventListener("keydown", (event) => {
     if (!view?.points.length) return;
     if (event.key === "Escape") {
       active = null;
       draw();
+      return;
+    }
+    if (["+", "=", "-", "−"].includes(event.key)) {
+      event.preventDefault();
+      moveWindow({ factor: event.key === "+" || event.key === "=" ? .7 : 1 / .7 });
+      return;
+    }
+    if (event.shiftKey && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
+      event.preventDefault();
+      moveWindow({ destination: event.key === "ArrowLeft" ? .66 : .34 });
       return;
     }
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;

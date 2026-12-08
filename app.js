@@ -2,10 +2,10 @@ import { analyze, DAY, day, localUpdate, money, pct } from "./data.js";
 import { createChart } from "./chart.js";
 
 const get = (id) => document.getElementById(id);
-const draw = createChart(get("chart"), get("tooltip"), get("chart-announcement"));
+const draw = createChart(get("chart"), get("tooltip"), get("chart-announcement"), changeChartWindow);
 const state = {
   analysis: null, quote: null, quoteStale: true, historyStale: false,
-  range: "four", log: true, showAverage: true, filter: "all", selected: null,
+  range: "four", chartWindow: null, log: true, showAverage: true, filter: "all", selected: null,
 };
 const number = new Intl.NumberFormat("ca-ES");
 const storagePrefix = `observatori-bitcoin:${new URL("./", location.href).pathname}:`;
@@ -52,10 +52,8 @@ function renderMetrics() {
   get("ath").textContent = high ? `${money(high.price)} · ${day(high.time)}` : "Màxim en tancament diari";
 }
 
-function renderChart() {
-  const { analysis, range, selected, log, showAverage } = state;
-  if (!analysis?.points.length) return;
-  const { points, events } = analysis;
+function defaultChartWindow(points) {
+  const { range, selected } = state;
   const end = points.at(-1).time;
   let start = points[0].time;
   let cutoff = end;
@@ -78,15 +76,51 @@ function renderChart() {
     }
     start = boundary.getTime();
   }
+  return [Math.max(points[0].time, start), Math.min(end, cutoff)];
+}
+
+function changeChartWindow({ factor = 1, anchor = .5, destination = anchor }) {
+  const points = state.analysis?.points;
+  if (!points?.length) return;
+  const first = points[0].time;
+  const last = points.at(-1).time;
+  const [start, end] = state.chartWindow ?? defaultChartWindow(points);
+  const oldSpan = end - start;
+  const total = last - first;
+  const span = Math.min(total, Math.max(Math.min(total, 6 * DAY), oldSpan * factor));
+  const next = Math.max(first, Math.min(last - span, start + oldSpan * anchor - span * destination));
+  if (next === start && span === oldSpan) return;
+  state.chartWindow = [next, next + span];
+  renderChart();
+}
+
+function renderChart() {
+  const { analysis, range, selected, log, showAverage, chartWindow } = state;
+  if (!analysis?.points.length) return;
+  const { points, events } = analysis;
+  const end = points.at(-1).time;
+  const [start, cutoff] = chartWindow ?? defaultChartWindow(points);
   const visible = points.filter(({ time }) => time >= start && time <= cutoff);
-  draw({ points: visible, events: selected ? [selected] : events.filter((event) => event.kind === "halving"), log, showAverage, selected });
+  draw({
+    points: visible, window: [start, cutoff],
+    events: selected ? [selected] : events.filter((event) => event.kind === "halving"),
+    log, showAverage, selected,
+  });
+  const windowLabel = get("chart-window");
+  windowLabel.hidden = !chartWindow;
+  windowLabel.textContent = chartWindow && visible.length
+    ? `Vista · del ${day(visible[0].time)} al ${day(visible.at(-1).time)}`
+    : "";
+  get("zoom-in").disabled = cutoff - start <= 6 * DAY;
+  get("zoom-out").disabled = start <= points[0].time && cutoff >= end;
+  get("zoom-reset").disabled = !chartWindow;
   get("chart-message").hidden = true;
   get("selected-event").hidden = !selected;
   get("selected-event").textContent = selected ? `Període · ${selected.title}` : "";
   const historyNote = state.historyStale ? " · dades desades" : "";
   get("history-status").textContent = `Tancaments diaris · fins al ${day(end)} (UTC)${historyNote}`;
   for (const button of get("ranges").querySelectorAll("button")) {
-    button.setAttribute("aria-pressed", String(!selected && button.dataset.range === range));
+    button.setAttribute("aria-pressed", String(!selected && !chartWindow && button.dataset.range === range));
   }
 }
 
@@ -118,6 +152,7 @@ function renderEvents(focusId = null) {
     button.append(icon, label, make("span", `event-value ${event.kind}`, crash ? pct(event.change) : `${event.to} BTC`));
     button.addEventListener("click", () => {
       state.selected = selected ? null : event;
+      state.chartWindow = null;
       renderChart();
       renderEvents(event.id);
     });
@@ -239,6 +274,7 @@ get("ranges").addEventListener("click", (event) => {
   if (!button) return;
   state.range = button.dataset.range;
   state.selected = null;
+  state.chartWindow = null;
   state.log = state.range === "four" || state.range === "all";
   get("scale").setAttribute("aria-pressed", String(state.log));
   renderChart();
@@ -249,12 +285,53 @@ get("event-filters").addEventListener("click", (event) => {
   const button = event.target.closest("button[data-filter]");
   if (!button) return;
   state.filter = button.dataset.filter;
-  if (state.filter !== "all" && state.selected?.kind !== state.filter) state.selected = null;
+  if (state.selected && state.filter !== "all" && state.selected.kind !== state.filter) {
+    state.selected = null;
+    state.chartWindow = null;
+  }
   for (const control of get("event-filters").querySelectorAll("button")) {
     control.setAttribute("aria-pressed", String(control === button));
   }
   renderChart();
   renderEvents();
+});
+
+get("zoom-in").addEventListener("click", () => changeChartWindow({ factor: .7 }));
+get("zoom-out").addEventListener("click", () => changeChartWindow({ factor: 1 / .7 }));
+get("zoom-reset").addEventListener("click", () => {
+  state.chartWindow = null;
+  renderChart();
+  get("chart").focus({ preventScroll: true });
+});
+
+const chartPanel = get("chart-panel");
+const chartDialog = get("chart-dialog");
+const expandChart = get("chart-expand");
+const dashboard = chartPanel.parentElement;
+const nextPanel = chartPanel.nextElementSibling;
+function updateExpandButton(expanded) {
+  const label = expanded ? "Redueix el gràfic" : "Amplia el gràfic";
+  expandChart.setAttribute("aria-expanded", String(expanded));
+  expandChart.setAttribute("aria-label", label);
+  expandChart.title = label;
+  expandChart.textContent = expanded ? "Redueix" : "Amplia";
+}
+
+expandChart.addEventListener("click", () => {
+  if (chartDialog.open) {
+    chartDialog.close();
+    return;
+  }
+  chartDialog.append(chartPanel);
+  chartDialog.showModal();
+  updateExpandButton(true);
+  expandChart.focus();
+});
+
+chartDialog.addEventListener("close", () => {
+  dashboard.insertBefore(chartPanel, nextPanel);
+  updateExpandButton(false);
+  expandChart.focus({ preventScroll: true });
 });
 
 get("scale").addEventListener("click", () => {

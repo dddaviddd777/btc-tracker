@@ -45,7 +45,7 @@
     </section>
 
     <div class="dashboard">
-      <section class="panel chart-panel" aria-labelledby="chart-title">
+      <section class="panel chart-panel" id="chart-panel" aria-labelledby="chart-title">
         <div class="chart-heading">
           <h2 id="chart-title">Evolució del preu</h2>
           <div class="segmented" id="ranges" role="group" aria-label="Període">
@@ -60,16 +60,27 @@
             <span><i class="swatch orange"></i> Preu BTC</span>
             <button type="button" id="average-toggle" aria-pressed="true"><i class="swatch blue"></i> MM 200 setm.</button>
           </div>
-          <button type="button" class="scale" id="scale" aria-label="Escala logarítmica" aria-pressed="true">Log</button>
+          <div class="chart-tools" role="group" aria-label="Controls del gràfic">
+            <button type="button" class="scale" id="scale" aria-label="Escala logarítmica" aria-pressed="true">Log</button>
+            <div class="segmented zoom-tools">
+              <button type="button" id="zoom-in" aria-label="Apropa" title="Apropa (+)" disabled>+</button>
+              <button type="button" id="zoom-out" aria-label="Allunya" title="Allunya (−)" disabled>−</button>
+              <button type="button" id="zoom-reset" aria-label="Restableix la vista" title="Restableix la vista" disabled>Restableix</button>
+            </div>
+            <button type="button" class="scale" id="chart-expand" aria-expanded="false" aria-label="Amplia el gràfic" title="Amplia el gràfic">Amplia</button>
+          </div>
         </div>
         <p id="selected-event" class="selected-event" hidden></p>
         <div class="plot">
-          <canvas id="chart" tabindex="0" role="img" aria-label="Gràfic del preu del Bitcoin. Fes servir les fletxes per explorar les dates i Esc per tancar el detall."></canvas>
+          <canvas id="chart" tabindex="0" role="img" aria-label="Gràfic del preu del Bitcoin. Fes servir les fletxes per consultar les dates, Majúscules i les fletxes per desplaçar-te i més o menys per fer zoom."></canvas>
           <div id="tooltip" class="tooltip" hidden aria-hidden="true"></div>
           <p id="chart-message" class="chart-message">Carregant l’històric…</p>
         </div>
         <div class="chart-footer">
-          <span id="history-status">Tancaments diaris · UTC</span>
+          <div>
+            <span id="chart-window" hidden></span>
+            <span id="history-status">Tancaments diaris · UTC</span>
+          </div>
           <span>USD</span>
         </div>
         <p class="sr-only" id="chart-announcement" aria-live="polite"></p>
@@ -99,6 +110,8 @@
       <a href="./btc-tracker.zip" class="source-download" download>Descarrega el projecte <span aria-hidden="true">↓</span></a>
     </section>
   </main>
+
+  <dialog id="chart-dialog" aria-label="Gràfic ampliat"></dialog>
 
   <dialog id="install-help" aria-labelledby="install-title">
     <form method="dialog">

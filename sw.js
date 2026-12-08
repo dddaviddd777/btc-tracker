@@ -1,11 +1,11 @@
 const scope = new URL(self.registration.scope);
 const prefix = `observatori-bitcoin:${scope.pathname}:`;
-const cacheName = `${prefix}v2`;
+const cacheName = `${prefix}v3`;
 const assets = ["./", "style.css", "app.js", "chart.js", "data.js", "history.json", "manifest.webmanifest", "icon-192.png", "icon-512.png"]
   .map((path) => new URL(path, scope).href);
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(assets)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(cacheName).then((cache) => cache.addAll(assets.map((path) => new Request(path, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (event) => {
