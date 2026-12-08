@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ca">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111214">
+  <meta name="description" content="Segueix el preu del Bitcoin, la mitjana de 200 setmanes i els seus cicles històrics.">
+  <link rel="icon" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.js"></script>
+  <title>BTC Tracker</title>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./" aria-label="BTC Tracker, inici">
+        <span class="brand-icon" aria-hidden="true">₿</span>
+        <span><span class="brand-accent">BTC</span> Tracker</span>
+      </a>
+      <button class="install" id="install" type="button"><span aria-hidden="true">↓</span> Instal·la l’aplicació</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="market" aria-labelledby="market-title">
+      <div>
+        <h1 id="market-title">Bitcoin <span>BTC / USD</span></h1>
+        <div class="quote-line"><strong id="price">—</strong><span id="change" class="change" hidden></span></div>
+        <p id="quote-status" class="status" role="status">Consultant el preu…</p>
+      </div>
+      <div class="metrics">
+        <article class="metric">
+          <h2><i class="swatch blue"></i>Mitjana de 200 setmanes</h2>
+          <strong id="average">—</strong>
+          <p id="distance">Distància del preu actual</p>
+        </article>
+        <article class="metric">
+          <h2><i class="swatch red"></i>Caiguda des del màxim</h2>
+          <strong id="drawdown">—</strong>
+          <p id="ath">Màxim en tancament diari</p>
+        </article>
+      </div>
+    </section>
+
+    <div class="dashboard">
+      <section class="panel chart-panel" aria-labelledby="chart-title">
+        <div class="chart-heading">
+          <h2 id="chart-title">Evolució del preu</h2>
+          <div class="segmented" id="ranges" role="group" aria-label="Període">
+            <button type="button" data-range="month" aria-pressed="false">1M</button>
+            <button type="button" data-range="year" aria-pressed="false">1A</button>
+            <button type="button" data-range="four" aria-pressed="true">4A</button>
+            <button type="button" data-range="all" aria-pressed="false">Tot</button>
+          </div>
+        </div>
+        <div class="chart-options">
+          <div class="legend" role="group" aria-label="Sèries visibles">
+            <span><i class="swatch orange"></i> Preu BTC</span>
+            <button type="button" id="average-toggle" aria-pressed="true"><i class="swatch blue"></i> MM 200 setm.</button>
+          </div>
+          <button type="button" class="scale" id="scale" aria-label="Escala logarítmica" aria-pressed="true">Log</button>
+        </div>
+        <p id="selected-event" class="selected-event" hidden></p>
+        <div class="plot">
+          <canvas id="chart" tabindex="0" role="img" aria-label="Gràfic del preu del Bitcoin. Fes servir les fletxes per explorar les dates i Esc per tancar el detall."></canvas>
+          <div id="tooltip" class="tooltip" hidden aria-hidden="true"></div>
+          <p id="chart-message" class="chart-message">Carregant l’històric…</p>
+        </div>
+        <div class="chart-footer">
+          <span id="history-status">Tancaments diaris · UTC</span>
+          <span>USD</span>
+        </div>
+        <p class="sr-only" id="chart-announcement" aria-live="polite"></p>
+      </section>
+
+      <section class="panel timeline-panel" aria-labelledby="timeline-title">
+        <h2 id="timeline-title">Cronologia</h2>
+        <div id="event-filters" class="timeline-filters" role="group" aria-label="Tipus d’esdeveniment">
+          <button type="button" data-filter="all" aria-pressed="true">Tot</button>
+          <button type="button" data-filter="halving" aria-pressed="false">Halvings</button>
+          <button type="button" data-filter="crash" aria-pressed="false">Caigudes</button>
+        </div>
+        <ol id="events" class="events"></ol>
+      </section>
+    </div>
+
+    <section class="methodology" aria-label="Informació sobre les dades">
+      <details>
+        <summary>Fonts i metodologia</summary>
+        <div class="method-body">
+          <p>La cotització i la variació de 24 hores provenen de Coinbase Exchange. L’històric utilitza PriceUSD de Coin Metrics, assignat al dia UTC que acaba a mitjanit. El gràfic mostra tancaments diaris.</p>
+          <p>La mitjana de 200 setmanes fa servir els últims 200 tancaments consecutius de diumenge a les 24.00 UTC. El màxim històric es calcula amb els tancaments diaris disponibles i es compara amb la cotització del resum. Si la cotització supera aquell màxim, la caiguda és del 0 %.</p>
+          <p>Les caigudes de la cronologia parteixen d’un màxim històric de tancament i es mesuren fins al mínim posterior de cada episodi. La recuperació és el primer tancament al mateix nivell o per sobre.</p>
+          <p class="sources"><a href="https://docs.cdp.coinbase.com/exchange/reference/exchangerestapi_getproductstats" target="_blank" rel="noopener">Coinbase Exchange</a><a href="https://github.com/coinmetrics/data" target="_blank" rel="noopener">Coin Metrics</a><a href="https://creativecommons.org/licenses/by-nc/4.0/" target="_blank" rel="noopener">CC BY-NC 4.0</a></p>
+        </div>
+      </details>
+      <a href="./btc-tracker.zip" class="source-download" download>Descarrega el projecte <span aria-hidden="true">↓</span></a>
+    </section>
+  </main>
+
+  <dialog id="install-help" aria-labelledby="install-title">
+    <form method="dialog">
+      <button type="submit" class="dialog-close" aria-label="Tanca">×</button>
+      <h2 id="install-title">Instal·la l’aplicació</h2>
+      <p>A Chrome o Edge, obre el menú del navegador i cerca l’opció d’instal·lar l’aplicació. A Safari de l’iPhone, toca «Comparteix» i «Afegeix a la pantalla d’inici». Al Mac, fes servir «Arxiu» i «Afegeix al Dock».</p>
+      <p>Si has consultat el gràfic amb connexió, el podràs tornar a obrir amb les darreres dades desades.</p>
+      <button type="submit" class="install">Entesos</button>
+    </form>
+  </dialog>
+</body>
+</html>
